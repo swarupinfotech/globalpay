@@ -124,23 +124,34 @@ export async function verifyRazorpayPayment(
   return isValid;
 }
 
-// Stripe webhook verification
+// Stripe webhook verification using native crypto
 export async function verifyStripeWebhook(
   payload: string | Buffer,
   signature: string
 ) {
-  const stripe = await import('stripe');
-  const stripeInstance = new stripe.default(process.env.STRIPE_SECRET_KEY || '', {
-    apiVersion: '2024-06-20' as any,
-  });
-
   try {
-    const event = stripeInstance.webhooks.constructEvent(
-      payload,
-      signature,
-      process.env.STRIPE_WEBHOOK_SECRET || ''
+    const crypto = await import('crypto');
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || '';
+
+    // Stripe signatures use "v1=..." format
+    const elements = signature.split(',');
+    const timestamp = elements.find(e => e.startsWith('t='))?.substring(2);
+    const v1Sig = elements.find(e => e.startsWith('v1='))?.substring(3);
+
+    if (!timestamp || !v1Sig) return null;
+
+    const signedPayload = `${timestamp}.${typeof payload === 'string' ? payload : payload.toString()}`;
+    const expectedSig = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(signedPayload)
+      .digest('hex');
+
+    const isValid = crypto.timingSafeEqual(
+      Buffer.from(expectedSig),
+      Buffer.from(v1Sig)
     );
-    return event;
+
+    return isValid ? JSON.parse(typeof payload === 'string' ? payload : payload.toString()) : null;
   } catch {
     return null;
   }
