@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String?
+  password      String?
+  image         String?
+  phone         String?
+  role          String    @default("USER")
+  isVerified    Boolean   @default(false)
+  provider      String    @default("credentials")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  transactions  Transaction[]
+  sessions      Session[]
+  payments      Payment[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Transaction {
+  id              String    @id @default(uuid())
+  referenceId     String    @unique
+  userId          String
+  amount          Float
+  currency        String    @default("INR")
+  status          String    @default("INITIATED")
+  paymentType     String
+  gateway         String
+  gatewayTxnId    String?
+  description     String?
+  customerName    String?
+  customerEmail   String?
+  customerPhone   String?
+  metadata        String?
+  webhookVerified Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment         Payment?
+  refund          Refund?
+  auditLogs       AuditLog[]
+
+  @@index([userId])
+  @@map("transactions")
+}
+
+model Payment {
+  id              String    @id @default(uuid())
+  transactionId   String    @unique
+  userId          String
+  amount          Float
+  currency        String    @default("INR")
+  status          String    @default("PENDING")
+  paymentType     String
+  gateway         String
+  gatewayPaymentId String?
+  method          String?
+  upiId           String?
+  upiQrCode       String?
+  upiLink         String?
+  cardLast4       String?
+  cardBrand       String?
+  receiptUrl      String?
+  metadata        String?
+  paidAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  transaction     Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refund          Refund?
+
+  @@index([userId])
+  @@map("payments")
+}
+
+model Refund {
+  id              String    @id @default(uuid())
+  transactionId   String    @unique
+  paymentId       String    @unique
+  amount          Float
+  currency        String    @default("INR")
+  status          String    @default("PENDING")
+  reason          String?
+  gatewayRefundId String?
+  metadata        String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  transaction     Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  payment         Payment     @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("refunds")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  userId        String?
+  action        String
+  resource      String
+  resourceId    String?
+  details       String?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  transactionId String?
+
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model WebhookLog {
+  id            String   @id @default(uuid())
+  source        String
+  event         String
+  payload       String
+  headers       String?
+  processed     Boolean  @default(false)
+  error         String?
+  createdAt     DateTime @default(now())
+
+  @@map("webhook_logs")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("info")
+  read      Boolean  @default(false)
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model PricingPlan {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  price         Float
+  currency      String   @default("USD")
+  interval      String   @default("month")
+  features      String
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("pricing_plans")
+}
